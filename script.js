@@ -23,7 +23,6 @@ cityInput.addEventListener('keydown', (event)=> {
     }
 )
 
-//   https://api.openweathermap.org/data/2.5/weather?q={city name} &appid={API key}
 
 async function getFetchData(endPoint, city) {
     const apiUrl = `https://api.openweathermap.org/data/2.5/${endPoint}?q=${city}&appid=${apiKey}&units=metric`;
