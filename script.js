@@ -11,9 +11,67 @@ const tempTxt = document.querySelector('.temp-txt');
 const conditionTxt = document.querySelector('.condition-txt');
 const humidityValueTxt = document.querySelector('.humidity-value-txt');
 const windValueTxt = document.querySelector('.wind-value-txt');
+const feelsLikeTxt = document.querySelector('#feels-like-txt');
+const pressureTxt = document.querySelector('#pressure-txt');
+const visibilityTxt = document.querySelector('#visibility-txt');
+const sunriseTxt = document.querySelector('#sunrise-txt');
+const sunsetTxt = document.querySelector('#sunset-txt');
 const forecastItemsContainer = document.querySelector('.forecast-items-container');
+const citySuggestions = document.querySelector('#city-suggestions');
 
-const apiKey = '1b1f3d679095364103e9b50b96fc443a'
+const apiKey = '1b1f3d679095364103e9b50b96fc443a';
+let suggestionTimer;
+
+function clearSuggestions() {
+    citySuggestions.innerHTML = '';
+    citySuggestions.classList.remove('show');
+}
+
+function hideSuggestions() {
+    citySuggestions.classList.remove('show');
+}
+
+async function getCitySuggestions(query) {
+    if (query.length < 2) {
+        clearSuggestions();
+        return;
+    }
+
+    try {
+        const suggestionsUrl = `https://api.openweathermap.org/geo/1.0/direct?q=${encodeURIComponent(query)}&limit=5&appid=${apiKey}`;
+        const response = await fetch(suggestionsUrl);
+        const suggestions = await response.json();
+
+        citySuggestions.innerHTML = '';
+
+        if (!suggestions.length) {
+            clearSuggestions();
+            return;
+        }
+
+        suggestions.forEach((place) => {
+            const option = document.createElement('li');
+            const label = place.state
+                ? `${place.name}, ${place.state}, ${place.country}`
+                : `${place.name}, ${place.country}`;
+
+            option.textContent = label;
+            option.dataset.city = place.name;
+            option.className = 'suggestion-item';
+            option.addEventListener('click', () => {
+                cityInput.value = label;
+                updateWeatherInfo(place.name);
+                hideSuggestions();
+                cityInput.blur();
+            });
+            citySuggestions.appendChild(option);
+        });
+
+        citySuggestions.classList.add('show');
+    } catch (error) {
+        console.error('Failed to fetch city suggestions:', error);
+    }
+}
 
 searchBtn.addEventListener('click' , ()=> {
     if (cityInput.value.trim() != ""){
@@ -22,6 +80,20 @@ searchBtn.addEventListener('click' , ()=> {
         cityInput.blur();
     }
 })
+cityInput.addEventListener('input', () => {
+    const query = cityInput.value.trim();
+
+    if (!query) {
+        clearSuggestions();
+        return;
+    }
+
+    clearTimeout(suggestionTimer);
+    suggestionTimer = setTimeout(() => {
+        getCitySuggestions(query);
+    }, 300);
+});
+
 cityInput.addEventListener('keydown', (event)=> {
     if (event.key === "Enter" && cityInput.value.trim() != "") {
         updateWeatherInfo(cityInput.value);
@@ -31,6 +103,11 @@ cityInput.addEventListener('keydown', (event)=> {
     }
 )
 
+document.addEventListener('click', (event) => {
+    if (!event.target.closest('.search-wrapper')) {
+        hideSuggestions();
+    }
+});
 
 async function getFetchData(type, city) {
     const apiUrl = `https://api.openweathermap.org/data/2.5/${type}?q=${city}&appid=${apiKey}&units=metric`;
@@ -59,6 +136,15 @@ function getCurrentData() {
     return currentDate.toLocaleDateString('en-us', options);
 }
 
+function formatSunTime(timestamp, timezone) {
+    const date = new Date((timestamp + timezone) * 1000);
+    return date.toLocaleTimeString('en-US', {
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: true
+    });
+}
+
 async function updateWeatherInfo(city) {
     const weatherData = await getFetchData('weather', city);
     if (weatherData["status"] != 200) {
@@ -69,8 +155,11 @@ async function updateWeatherInfo(city) {
 
     const {
         name: country,
-        main:{ temp, humidity },
+        main: { temp, humidity, feels_like, pressure },
         wind: { speed },
+        visibility,
+        sys: { sunrise, sunset },
+        timezone,
         weather: [{ id, main }]
     } = weatherData["data"];
 
@@ -78,6 +167,11 @@ async function updateWeatherInfo(city) {
     tempTxt.textContent = Math.round(temp) + '°C';
     humidityValueTxt.textContent = humidity + '%';
     windValueTxt.textContent = speed + 'M/s';
+    feelsLikeTxt.textContent = Math.round(feels_like) + '°C';
+    pressureTxt.textContent = pressure + ' hPa';
+    visibilityTxt.textContent = (visibility / 1000).toFixed(1) + ' km';
+    sunriseTxt.textContent = formatSunTime(sunrise, timezone);
+    sunsetTxt.textContent = formatSunTime(sunset, timezone);
     conditionTxt.textContent = main;
     wratherSummeryImg.src = `assets/weather/${getWeatherIcon(id)}`;
     currentDataTxt.textContent = getCurrentData();
